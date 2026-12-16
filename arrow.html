@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Arrow Garden</title>
+<style>
+:root{color-scheme:dark;--bg:#101522;--panel:#1a2233;--ink:#f4f6fb;--muted:#9ba8bd;--line:#354158;--accent:#8ee3c1;--gold:#ffd27a}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 50% -20%,#263650 0,var(--bg) 58%);color:var(--ink)}
+body{min-height:100dvh;display:flex;justify-content:center;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+main{width:min(100%,650px);display:flex;flex-direction:column;gap:14px;padding:18px 0 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}.brand-icon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#263a4a;font-size:23px;box-shadow:inset 0 0 0 1px #496276}
+h1{font-size:21px;margin:0;letter-spacing:.2px}.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.stats{display:flex;gap:8px}.stat{background:#1b2638;border:1px solid #33425a;border-radius:12px;padding:7px 10px;text-align:center;min-width:65px}.stat small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.7px}.stat b{font-variant-numeric:tabular-nums;font-size:16px}
+.panel{background:linear-gradient(145deg,#1b2638,#151d2c);border:1px solid #2e3b52;border-radius:20px;padding:14px;box-shadow:0 12px 35px #0003}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.levelname{font-weight:700}.hint{font-size:12px;color:var(--muted)}
+.board-wrap{position:relative;width:min(100%,520px);margin:0 auto;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#121b2a;border:1px solid #3a4960;touch-action:manipulation}
+#board{width:100%;height:100%;display:block}
+.cell{fill:#1a2638;stroke:#26364b;stroke-width:1}
+.arrow{fill:none;stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round;cursor:pointer;transition:opacity .16s,filter .16s}
+.arrow:focus{outline:none;filter:drop-shadow(0 0 5px white)}
+.arrow-head{stroke:none}.arrow.removing{opacity:0;pointer-events:none}
+.gridline{stroke:#29384d;stroke-width:.7}
+.controls{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:13px}
+button{appearance:none;border:1px solid #40516a;background:#253248;color:var(--ink);border-radius:13px;padding:11px 16px;font:600 14px inherit;cursor:pointer;min-height:44px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#10251f}button:active{transform:translateY(1px)}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.message{min-height:22px;text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+.bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.pill{border:1px solid #3b4b63;border-radius:999px;padding:6px 10px}
+.overlay{position:fixed;inset:0;background:#080d17c9;display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+.overlay.show{display:flex}.modal{width:min(100%,390px);background:#1b2638;border:1px solid #43536c;border-radius:22px;padding:24px;text-align:center;box-shadow:0 20px 70px #0009}
+.modal .big{font-size:42px}.modal h2{margin:8px 0}.modal p{color:var(--muted);line-height:1.5}.score{font-size:34px;font-weight:800;color:var(--gold);margin:10px}
+@media(min-width:560px){main{padding-top:26px}.panel{padding:18px}.board-wrap{width:min(100%,500px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><div class="brand-icon" id="brandIcon">✦</div><div><h1>Arrow Garden</h1><div class="sub">A quiet little untangling puzzle</div></div></div>
+ <div class="stats"><div class="stat"><small>Level</small><b id="level">1</b></div><div class="stat"><small>Time</small><b id="time">0:00</b></div></div>
+</header>
+<section class="panel">
+ <div class="topline"><div><div class="levelname" id="themeName">Starfield</div><div class="hint" id="instruction">Tap an arrow when its path to the edge is clear.</div></div><div class="pill" id="remaining">0 arrows</div></div>
+ <div class="board-wrap"><svg id="board" viewBox="0 0 600 600" role="group" aria-label="Arrow puzzle board"></svg></div>
+ <div class="message" id="message" aria-live="polite">Clear a path to the edge, then tap the arrow.</div>
+ <div class="controls"><button id="hintBtn">Show a move</button><button id="restartBtn">New arrangement</button><button class="primary" id="nextBtn" hidden>Next level</button></div>
+</section>
+<div class="bottom"><span>Every arrangement has a solution.</span><span id="best">Best: —</span></div>
+</main>
+<div class="overlay" id="win">
+ <div class="modal"><div class="big">✧</div><h2>Board cleared</h2><p id="winText">All arrows found their way out.</p><div class="score" id="score">+100</div><p>Points are based on your time. There's always a minimum reward.</p><button class="primary" id="continueBtn">Next board</button></div>
+</div>
+<script>
+(()=>{
+'use strict';
+const NS='http://www.w3.org/2000/svg', N=9, SIZE=600, PAD=28, STEP=(SIZE-PAD*2)/N;
+const MOVE_PENALTY = 5;
+const HINT_PENALTY = 15;
+const themes=[
+ {name:'Starfield',icon:'✦',colors:['#8ee3c1','#ffd27a','#9bb8ff','#f29ac2','#c6a5ff']},
+ {name:'Citrus',icon:'✿',colors:['#ffd166','#a8e6a3','#ff9b71','#8ee3c1','#b7b7ff']},
+ {name:'Night garden',icon:'❋',colors:['#b8a1ff','#8ee3c1','#f5a6c8','#f4d58d','#9fc5ff']},
+ {name:'Ocean',icon:'❈',colors:['#7bdff2','#b2f7ef','#eff7a8','#a0c4ff','#ffc6ff']},
+ {name:'Wildflower',icon:'❀',colors:['#f7aef8','#b8c0ff','#caffbf','#fdffb6','#ffc6a5']}
+];
+const $=id=>document.getElementById(id);
+let level=1, arrows=[], elapsed=0, timer=null, started=Date.now(), busy=false, best=Number(localStorage.getItem('arrowGardenBest')||0), theme=themes[0], hinted=null;
+let totalScore=Number(localStorage.getItem('arrowGardenTotal')||0);
+const board=$('board');
+function cellCenter(x,y){return [PAD+(x+.5)*STEP,PAD+(y+.5)*STEP]}
+function rand(n){return Math.floor(Math.random()*n)}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function inBounds(x,y){return x>=0&&y>=0&&x<N&&y<N}
+function rayCells(x,y,dx,dy){let out=[];x+=dx;y+=dy;while(inBounds(x,y)){out.push([x,y]);x+=dx;y+=dy}return out}
+function pathClear(a,occupied){return rayCells(a.x,a.y,a.dx,a.dy).every(([x,y])=>!occupied.has(x+','+y))}
+function makePath(x,y,dx,dy,len,occupied){
+ // Head points in (dx,dy); grow the tail backwards, making a self-avoiding bent path.
+ let path=[[x,y]], used=new Set([x+','+y]), cx=x-dx,cy=y-dy;
+ if(!inBounds(cx,cy)||occupied.has(cx+','+cy))return null;
+ path.push([cx,cy]);used.add(cx+','+cy);
+ while(path.length<len){
+   let [px,py]=path[path.length-1];
+   let dirs=shuffle([[1,0],[-1,0],[0,1],[0,-1]]);
+   let found=null;
+   for(let [vx,vy] of dirs){let nx=px+vx,ny=py+vy,k=nx+','+ny;
+     if(inBounds(nx,ny)&&!occupied.has(k)&&!used.has(k)){found=[nx,ny];break}
+   }
+   if(!found)break;
+   path.push(found);used.add(found[0]+','+found[1]);
+ }
+ return path;
+}
+function generate(){
+ theme=themes[rand(themes.length)];$('brandIcon').textContent=theme.icon;$('themeName').textContent=theme.name;
+ const target=Math.min(13,5+Math.floor((level-1)*.85)), occupied=new Set(), made=[];
+ // Insert in order: each new arrow has a clear exit at creation and may block older exits.
+ // Thus the last inserted arrow can always leave; removing in reverse insertion order is a valid solution.
+ let attempts=0;
+ while(made.length<target&&attempts<9000){
+  attempts++;
+  let dirs=shuffle([[1,0],[-1,0],[0,1],[0,-1]]);
+  let [dx,dy]=dirs[0], x=rand(N),y=rand(N);
+  // A candidate's outward ray must be free of all arrows already placed.
+  let a={x,y,dx,dy};
+  if(!pathClear(a,occupied))continue;
+  let path=makePath(x,y,dx,dy,2+rand(Math.min(4,2+Math.floor(level/3))),occupied);
+  if(!path||path.length<2)continue;
+  // Do not let the path itself occupy any existing cell.
+  if(path.some(([px,py])=>occupied.has(px+','+py)))continue;
+  let obj={id:made.length,path,x,y,dx,dy,color:theme.colors[made.length%theme.colors.length],removed:false};
+  made.push(obj);path.forEach(([px,py])=>occupied.add(px+','+py));
+ }
+ // Fallback still preserves solvability: single-segment arrows with clear rays.
+ if(made.length<target){
+  let cells=shuffle(Array.from({length:N*N},(_,i)=>[i%N,Math.floor(i/N)]));
+  for(let [x,y] of cells){if(made.length>=target)break;
+   for(let [dx,dy] of shuffle([[1,0],[-1,0],[0,1],[0,-1]])){
+    let a={x,y,dx,dy};if(occupied.has(x+','+y)||!pathClear(a,occupied))continue;
+    let px=x-dx,py=y-dy;if(!inBounds(px,py)||occupied.has(px+','+py))continue;
+    let obj={id:made.length,path:[[x,y],[px,py]],x,y,dx,dy,color:theme.colors[made.length%theme.colors.length],removed:false};
+    made.push(obj);obj.path.forEach(([xx,yy])=>occupied.add(xx+','+yy));break;
+   }
+  }
+ }
+ arrows=made;hinted=null;draw();updateStats();$('message').textContent='Clear a path to the edge, then tap the arrow.';
+}
+function isFree(a){return pathClear(a,new Set(arrows.filter(b=>!b.removed&&b!==a).flatMap(b=>b.path.map(([x,y])=>x+','+y))))}
+function draw(){
+ board.replaceChildren();
+ const bg=document.createElementNS(NS,'rect');bg.setAttribute('width',600);bg.setAttribute('height',600);bg.setAttribute('fill','#121b2a');board.append(bg);
+ // Quiet icon watermark behind the grid.
+ const wm=document.createElementNS(NS,'text');wm.setAttribute('x','300');wm.setAttribute('y','350');wm.setAttribute('text-anchor','middle');wm.setAttribute('font-size','330');wm.setAttribute('fill','#ffffff');wm.setAttribute('opacity','.035');wm.textContent=theme.icon;board.append(wm);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){let r=document.createElementNS(NS,'rect');r.setAttribute('x',PAD+x*STEP+2);r.setAttribute('y',PAD+y*STEP+2);r.setAttribute('width',STEP-4);r.setAttribute('height',STEP-4);r.setAttribute('rx',8);r.setAttribute('class','cell');board.append(r)}
+ arrows.filter(a=>!a.removed).forEach(a=>{
+  const pts=a.path.map(([x,y])=>cellCenter(x,y));let d=pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
+  let p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('class','arrow'+(a.id===hinted?' hinted':''));p.setAttribute('stroke',a.color);p.setAttribute('stroke-width',STEP*.34);p.setAttribute('tabindex','0');p.setAttribute('role','button');p.setAttribute('aria-label',isFree(a)?'Arrow with clear exit':'Blocked arrow');
+  // Arrowhead is oriented from the penultimate point toward the head.
+  const [hx,hy]=pts[0], ang=Math.atan2(a.dy,a.dx), len=STEP*.43, wid=STEP*.30;
+  const bx=hx-Math.cos(ang)*len, by=hy-Math.sin(ang)*len;
+  const nx=-Math.sin(ang)*wid,ny=Math.cos(ang)*wid;
+  let head=document.createElementNS(NS,'polygon');head.setAttribute('points',`${hx+Math.cos(ang)*len*.42},${hy+Math.sin(ang)*len*.42} ${bx+nx},${by+ny} ${bx-nx},${by-ny}`);head.setAttribute('fill',a.color);
+  let group=document.createElementNS(NS,'g');
+  
+  // Invisible touch target
+  let hit=document.createElementNS(NS,'path');
+  hit.setAttribute('d',d);
+  hit.setAttribute('fill','none');
+  hit.setAttribute('stroke','transparent');
+  hit.setAttribute('stroke-width','84');
+  hit.setAttribute('stroke-linecap','round');
+  hit.setAttribute('stroke-linejoin','round');
+  hit.setAttribute('pointer-events','stroke');
+  
+  group.append(hit,p,head);
+  group.style.cursor='pointer';group.addEventListener('click',()=>tryRemove(a));group.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tryRemove(a)}});board.append(group);
+ });
+}
+function penalize(amount) {
+totalScore = Math.max(0, totalScore - amount);
+localStorage.setItem('arrowGardenTotal', String(totalScore));
+$('totalScore').textContent = totalScore;
+}
+function tryRemove(a){
+ if(busy||a.removed)return;
+ if(!isFree(a)){
+ penalize(MOVE_PENALTY);
+ $('message').textContent='Blocked! -'+MOVE_PENALTY+' points.';
+ return;
+ }
+ a.removed=true;draw();updateStats();saveGame();
+ saveGame();
+ $('message').textContent='Nice. One more path is open.';
+ if(arrows.every(x=>x.removed))finish();
+}
+function updateStats(){
+ $('level').textContent=level;$('remaining').textContent=arrows.filter(a=>!a.removed).length+' arrows';
+}
+function timeText(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function tick(){elapsed=Math.floor((Date.now()-started)/1000);$('time').textContent=timeText(elapsed)}
+function startClock() {
+clearInterval(timer);
+started = Date.now() - elapsed * 1000;
+tick();
+
+timer = setInterval(() => {
+     tick();
+     saveGame();
+     }, 1000);
+     }
+function saveGame() {localStorage.setItem('arrowGardenSave', JSON.stringify({level,elapsed: Math.floor((Date.now() - started) / 1000),theme: themes.indexOf(theme),arrows}));}
+function loadGame() {
+try {
+const raw = localStorage.getItem('arrowGardenSave');
+if (!raw) return false;
+
+const data = JSON.parse(raw);
+
+if (
+!data ||
+!Array.isArray(data.arrows) ||
+data.arrows.length === 0 ||
+!Number.isInteger(data.level) ||
+data.arrows.some(a =>
+     !Array.isArray(a.path) ||
+     a.path.length < 2 ||
+       typeof a.x !== 'number' ||
+       typeof a.y !== 'number' ||
+       typeof a.dx !== 'number' ||
+       typeof a.dy !== 'number'
+       )
+       ) {
+       throw new Error('Invalid saved board');
+       }
+       
+       level = data.level;
+       theme = themes[data.theme] || themes[0];
+       arrows = data.arrows;
+       elapsed = Math.max(0, Number(data.elapsed) || 0);
+       hinted = null;
+       
+       $('brandIcon').textContent = theme.icon;
+       $('themeName').textContent = theme.name;
+       
+       draw();
+       updateStats();
+       
+       started = Date.now() - elapsed * 1000;
+       tick();
+       
+       clearInterval(timer);
+       timer = setInterval(() => {
+       tick();
+       saveGame();
+       }, 1000);
+       
+       return true;
+       
+       } catch(e) {
+       console.warn('Save could not be loaded:', e);
+       localStorage.removeItem('arrowGardenSave');
+       return false;
+       }
+       }
+function finish(){
+ clearInterval(timer);let score=Math.max(10,Math.round(600/(1+elapsed/22))+arrows.length*3);
+ totalScore += score;
+ localStorage.setItem('arrowGardenTotal', String(totalScore));
+ $('score').textContent='+'+score;$('winText').textContent=`You cleared ${arrows.length} arrows in ${timeText(elapsed)}.`;
+ best=Math.max(best,score);localStorage.setItem('arrowGardenBest',String(best));$('best').textContent='Best: '+best;
+ $('nextBtn').hidden=false;$('win').classList.add('show');
+}
+function newBoard(){level++;$('win').classList.remove('show');$('nextBtn').hidden=true;generate();startClock()}
+$('hintBtn').addEventListener('click',()=>{
+ penalize(HINT_PENALTY);
+ let free=arrows.filter(a=>!a.removed&&isFree(a));
+ if(!free.length){$('message').textContent='No move found — try again or start a fresh arrangement.';return}
+ hinted=free[rand(free.length)].id;draw();$('message').textContent='Try the softly highlighted arrow.';setTimeout(()=>{if(hinted!==null){hinted=null;draw()}},1800);
+});
+$('restartBtn').addEventListener('click',()=>{generate();startClock()});
+$('nextBtn').addEventListener('click',newBoard);$('continueBtn').addEventListener('click',newBoard);
+$('best').textContent=best?'Best: '+best:'Best: —';
+$('best').textContent = best ? 'Best: ' + best : 'Best: —';
+
+const restored = loadGame();
+
+if (!restored) {
+level = 1;
+generate();
+elapsed = 0;
+startClock();
+saveGame();
+}
+
+window.addEventListener('pagehide', saveGame);
+})();
+</script>
+</body></html>
